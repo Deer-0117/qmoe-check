@@ -22,12 +22,12 @@ const bySeed=k=>D[k].filter(x=>val('seed')===all||x.seed===+val('seed'));
 const pages=[];
 function add(name,tag,title,sub,inputs,draw){pages.push({name,tag,title,sub,inputs,draw})}
 function dataPages(){
-add('选路与调权','表 3 · Dyck 开发集','只调权重和改选专家，能分别挽回多少句？','冻结量子注意力、顺序量子 FFN 和读出。各位置使用正确前缀与参考答案，仅衡量组合的可行性。',()=>seeds()+choice('bins','离散权重档数',[1,3,7,15,31,63,127,255],7),()=>{
+add('选路与调权','表 3 · Dyck 开发集','只调权重或改选专家，各有多少句次能逐词全对？','冻结量子注意力、顺序量子 FFN 和读出。各位置使用正确前缀与参考答案，仅衡量组合的可行性。',()=>seeds()+choice('bins','离散权重档数',[1,3,7,15,31,63,127,255],7),()=>{
  const a=bySeed('wt'),g=bySeed('gr'),n=sum(a,'seq'),base=sum(a,'base'),oracle=sum(a,'anypairfree'),m=+val('bins'),key='q'+(m+1),restricted=sum(g,key);
  const cases=[['原门控',base],['只调权重',sum(a,'oldpairfree')],['只换专家对',sum(a,'fixedratio')],['换对与 '+m+' 档权重',restricted,true],['换对与连续权重',oracle]];
- return graph(cases,n)+lead('在参考答案可用时，'+m+' 档允许 <strong>'+restricted+' / '+n+'</strong> 个句次逐词全对，比连续权重少 '+(oracle-restricted)+' 个。该上限不能当作自由生成准确率。')+
+ return graph(cases,n)+lead('借助参考答案，'+m+' 档权重允许 <strong>'+restricted+' / '+n+'</strong> 个句次逐词全对，'+(oracle===restricted?'与连续权重的上限一致':'比连续权重少 '+(oracle-restricted)+' 个')+'。该上限不能当作自由生成准确率。')+
  table(['种子','原路由','只调权','只换对',m+' 档联合','连续联合','仍不可解'],a.map((x,i)=>[x.seed,x.base,x.oldpairfree,x.fixedratio,g[i][key],x.anypairfree,x.neither]).concat([['总句次',...cases.map(x=>x[1]),n-oracle]]),true)+
- desc('每对专家的首项权重取 k / '+(m+1)+'，k 从 1 到 '+m+'。只调权保留原配对，只换对保留新组合中的相对权重。总数按种子累加，同一题在不同种子下重复出现。')+
+ desc('离散调权时，每对专家中编号较小者的权重取 k / '+(m+1)+'，k 从 1 到 '+m+'。只调权保留原配对，只换对保留新组合中的相对权重。总数按种子累加，同一题在不同种子下重复出现。')+
  '<h3>失败句次的互斥分类</h3>'+table(['仅调权有效','仅换对有效','任一单项有效','须放开两项','仍不可解'],[['weightonly','paironly','higher','bothneeded','neither'].map(k=>sum(a,k))])+desc('这是句级分类，两项改动可能发生在不同位置。')+
  '<h3>固定策略对照</h3>'+table(['种子','选定温度','温度调整后','首专家固定占比','固定占比后','等权后'],bySeed('temp').map((r,i)=>[r.seed,r.best,r.devbest,g[i].bestpct+'%',g[i].constant,r.devequal]))+desc('在训练集选择每个种子的全局参数。这里统计该参数下开发集的逐词全对数。正温度不会反转权重次序。');
 });
@@ -37,22 +37,22 @@ add('主干对照','表 1、2、8 · 测试集','同一主干内，改用量子 
  const spread=k=>{const v=sd(a.map(x=>({r:100*x[k]/x.n})),'r');return v===null?'—':num(v,2)+'%'};
  return lead('量子 Top-2 相对单量子 FFN 的整句 EM 差为 <strong>'+pp(u-b,n)+'</strong>。共有 '+num(n)+' 个测试句次。')+table(['前馈配置',...a.map(x=>'种子 '+x.seed),'整句 EM','种子间标准差'],models.map(([t,k])=>[t,...a.map(x=>num(x[k])+' / '+num(x.n)),pct(sum(a,k),n),spread(k)]))+
  fx('EM = 含结束符且全部预测正确的句次 ÷ 测试总句次')+desc('各次测试的题数相同，按种子等权。标准差使用样本标准差。差值先按原始计数计算，再对显示值四舍五入。')+
- (quantum?desc('从独立单量子 FFN 改用四选二，改对 '+sum(a,'fix')+' 句，改错 '+sum(a,'harm')+' 句。两类专家没有做容量匹配。'):desc('同一套经典主干的第 20 轮结果。比较时保留相同的投影、残差与层归一化条件。'));
+ (quantum?desc('从独立单量子 FFN 改用四选二，改对 '+sum(a,'fix')+' 句，改错 '+sum(a,'harm')+' 句。两类专家没有做容量匹配。'):desc('同一经典主干下五种前馈配置的第 20 轮结果。量子专家另有输入和输出投影，残差路径允许信息绕过前馈层。'));
 });
-add('首错复盘','图 2、表 7 · 开发集','首处错误可修复，整句就一定能挽回吗？','只改变专家对时，候选对沿用基础门控分数。允许调权时，任一合法凸组合都可以作为候选。',()=>seeds(),()=>{
+add('首错复盘','图 2、表 7 · 开发集','首处错误可修复，整句就一定能挽回吗？','只改变专家对时，候选对沿用基础门控分数。允许调权时，两项权重均须为正且和为一。正确词须严格领先所有竞争词。',()=>seeds(),()=>{
  const a=bySeed('dyck'),w=bySeed('wt'),n=sum(w,'firstfailure'),f=sum(a,'first_repair'),o=sum(a,'one_repair_gain');
  return table(['规则','原失败','首错可修','只需一处','多处才可修','仍不可解'],[['只换对',n,f,o,sum(a,'all_repair_gain')-o,n-sum(a,'all_repair_gain')],['换对和调权',n,sum(w,'firstrescue'),sum(w,'onechange'),n-sum(w,'neither')-sum(w,'onechange'),sum(w,'neither')]])+
- lead('只换对时，有 <strong>'+(f-o)+'</strong> 个句次能纠正首错，但仅改一处仍无法全对。')+table(['种子','仅首专家','原双专家','加第二位后改对','改错','首错可修','仅一处可修'],a.map(x=>[x.seed,x.first_seq,x.top2_seq,x.rescue,x.harm,x.first_repair,x.one_repair_gain]))+
+ lead('只换对时，有 <strong>'+(f-o)+'</strong> 个句次能纠正首错，但仅改一处仍无法全对。')+table(['种子','仅首专家','原双专家','加第二位后改对','改错','首错可修','仅一处可修','逐位上限'],a.map(x=>[x.seed,x.first_seq,x.top2_seq,x.rescue,x.harm,x.first_repair,x.one_repair_gain,x.top2_seq+x.all_repair_gain]))+
  desc('这里的“仅首专家”是在已训练的双专家模型内只保留排名首位的专家，与独立训练的单模型不同。只有继续解码到结束符，才能检验真实整句收益。');
 });
-add('尝试成本','表 4 · 原门控与仿射读出','减少调用后，平均还要尝试多少次？','计算顺序量子 FFN 内部的期望尝试数。输入重制、路由、检查分差和取整的额外成本尚未计入。',()=>seeds()+choice('m','均分时每名专家的成功样本数',[1,128,512,2048,8192]),()=>{
+add('尝试成本','表 4 · 原门控与仿射读出','各方案预计共需多少次尝试？','计算顺序量子 FFN 内部的期望尝试数。输入重制、路由、检查分差和取整的额外成本尚未计入。',()=>seeds()+choice('m','均分时每名专家的成功样本数',[1,128,512,2048,8192]),()=>{
  const a=bySeed('co'),m=+val('m'),n=2*sum(bySeed('dyck'),'ntok'),q=sum(a,'certified'),t=sum(a,'expectedtrials')*m,s=sum(a,'saved')*m,z=sum(a,'allocated')*m;
  return lead('在 '+num(n)+' 次调用中，可省去 '+num(q)+' 次（'+pct(q,n)+'）。按成功率折算，尝试数的降幅为 <strong>'+pct(s,t)+'</strong>。')+
- table(['种子','可跳过位置','双路均分','按谱界跳过','连续重分配'],a.map(x=>[x.seed,x.certified,num(x.expectedtrials*m,2),num((x.expectedtrials-x.saved)*m,2),num(x.allocated*m,2)]).concat([['总计',q,num(t,2),num(t-s,2),num(z,2)]]),true)+
+ table(['种子','首专家与双路同词','可跳过位置','双路均分','按谱界跳过','跳过节省','连续重分配'],a.map(x=>[x.seed,x.unchanged,x.certified,num(x.expectedtrials*m,2),num((x.expectedtrials-x.saved)*m,2),num(x.saved*m,2),num(x.allocated*m,2)]).concat([['总计',sum(a,'unchanged'),q,num(t,2),num(t-s,2),num(s,2),num(z,2)]]),true)+
  fx('跳过降幅 = 省去的期望尝试数 / 均分基线　　连续分配降幅 = 1 − 分配后尝试数 / 均分基线')+desc('若仍执行两路，等成本、已知成功率、忽略取整时，分配方案相对均分少 '+pct(t-z,t)+'。两种降幅不能相加，也不能直接换算为硬件提速。')+
- desc('按仿真给出的精确分差和理想成功率线性缩放。每名专家的单个成功样本不足以估计准确分差；更改门控或读出后须重新评估。');
+ desc('按仿真给出的精确分差和理想成功率线性缩放。每名专家的单个成功样本不足以估计准确分差。更改门控或读出后须重新评估。');
 });
-add('测量噪声','表 9 · 压缩路由','有限测量下还能选回同一对专家吗？','以原门控的无序专家对为参照，固定路由输入预算。每个测量基独立取样，保留同一基内部的相关性。',()=>seeds(),()=>{
+add('测量噪声','表 9 · 压缩路由','有限测量下还能选回同一对专家吗？','以原门控的无序专家对为参照，路由样本数和模拟次数见表 9 下方。各测量基独立取样，保留同一基内部的相关性。',()=>seeds(),()=>{
  const a=bySeed('projection'),d=bySeed('dyck'),n=sum(d,'ntok'),ns=sum(d,'nseq');
  const g=[1,2,3].map(k=>a.filter(x=>x.bases===k));
  return table(['测量基','观测量','理想期望','有限采样','方差修正后'],g.map((r,i)=>[['Z','Z、X','Z、X、Y'][i],10*(i+1),...['ideal_pair','sample_pair','adjusted_pair'].map(k=>pct(sum(r,k),n))]))+
